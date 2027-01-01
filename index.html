@@ -54,9 +54,13 @@ a{color:#8fd0e8}
 <p>少し前を走るゴーストについて行きます。曲がり角では減速し、ウインカーを出して先に曲がります。</p>
 <div class="row"><button class="main" id="proj">ガラスに映す</button><button id="play">一時停止</button></div>
 <div class="row"><button id="dc">街なかのデモ</button><button id="dh">高速の分岐デモ</button><button id="vo">音声案内</button><button id="nx">次の案内へ進む</button></div>
-<p class="note">最初は架空の経路のデモ走行です。灰色の道路は確認用で、「ガラスに映す」を押すと消えます。高速の分岐では、700m手前からゴーストが進む側へ寄ります。「ガラスに映す」と「GPSで先導開始」は、横向きの全画面で表示します。映している間は画面に触れると終了ボタンが出ます。</p>
+<p class="note">最初は架空の経路のデモ走行です。灰色の道路は確認用で、「ガラスに映す」を押すと消えます（昼の表示では残ります）。高速の分岐では、700m手前からゴーストが進む側へ寄ります。「ガラスに映す」と「GPSで先導開始」は、横向きの全画面で表示します。映している間は画面に触れると終了ボタンが出ます。</p>
 
 <p class="note" id="a2hs" hidden>iPhoneでURLの欄を消すには、Safariの共有メニューから「ホーム画面に追加」を選び、追加したアイコンから開きます。</p>
+
+<h2>使い方</h2>
+<div class="row" role="group" aria-label="使い方"><button id="mn">夜：ガラスに映す</button><button id="md">昼：直接見る</button></div>
+<p class="note">昼は景色が明るく、ガラスに映した像は見えにくくなります。「昼：直接見る」では反転せず、線と文字を太く、道路と車を明るくします。ホルダーに立てて使います。</p>
 
 <h2>ガラスに映す向き</h2>
 <p class="note">映った像が逆さなら上下、文字が裏返しなら左右を切り替えます。</p>
@@ -212,7 +216,7 @@ function makeCar(canvas){
   return{C,root,hull,paint,sig,stopL,hi,wheels,red,yel,pool}}
   const made={};let cur=null,tint='w';
   const colors={w:[0xe6eaec,.25],s:[0x9aa5ab,.85],r:[0xb3121a,.45]};let pitch=0,roll=0;
-  return{size(w,h,r){R.setPixelRatio(r);R.setSize(w,h,false)},type(k){if(!CARS[k])k='sedan';cur=made[k]||(made[k]=make(k));for(const n in made)made[n].root.visible=made[n]===cur;this.color(tint)},color(k){tint=k;const q=colors[k]||colors.w;for(const m of[cur.paint,paint2]){m.color.setHex(q[0]);m.metalness=q[1]}},
+  return{size(w,h,r){R.setPixelRatio(r);R.setSize(w,h,false)},bright(d){R.toneMappingExposure=d?1:.62},type(k){if(!CARS[k])k='sedan';cur=made[k]||(made[k]=make(k));for(const n in made)made[n].root.visible=made[n]===cur;this.color(tint)},color(k){tint=k;const q=colors[k]||colors.w;for(const m of[cur.paint,paint2]){m.color.setHex(q[0]);m.metalness=q[1]}},
     hide(){R.clear()},
     draw(o){const{C,hull,sig,stopL,hi,wheels,red,yel,pool}=cur; // o: r,f,rel,k,F,W,H,hor,cam,side,brake,dist,curve,t,dt
       cam.fov=2*Math.atan(o.H/2/o.F)*180/Math.PI;cam.aspect=o.W/o.H;cam.position.set(0,o.cam,0);cam.updateProjectionMatrix();cam.projectionMatrix.elements[9]=2*o.hor-1;cam.projectionMatrix.elements[8]=1-2*o.cx/o.W;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
@@ -232,11 +236,12 @@ let gl=null;try{if(self.THREE)gl=makeCar($('gl'))}catch(e){console.error(e)}
 let demoR=demo,rel=0,drel=0,route=demo,mode='demo',s=100,v=10,lead=18,brake=false,off=false,ready=true,run=!matchMedia('(prefers-reduced-motion:reduce)').matches,wid=null,fix=null,miss=0;
 
 /* ---- 設定 ---- */
-const set=Object.assign({lead:18,size:18,hor:36,fx:false,fy:true,col:'w',type:'sedan'},store.get('set')||{});if(!CARS[set.type])set.type='sedan';
-const label=()=>{$('leadO').value=set.lead+'m';$('sizeO').value=(set.size/10).toFixed(1)+'倍';$('horO').value=set.hor+'%';for(const k of['fx','fy'])$(k).setAttribute('aria-pressed',set[k]);$('play').textContent=run?'一時停止':'走らせる';gl?.type(set.type);gl?.color(set.col);$('vo').setAttribute('aria-pressed',!!set.voice);$('dc').setAttribute('aria-pressed',mode==='demo'&&demoR===demo);$('dh').setAttribute('aria-pressed',mode==='demo'&&demoR===demoHw);for(const b of $('cols').children)b.setAttribute('aria-pressed',b.dataset.c===set.col);for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.k===set.type);flip()};
-const flip=()=>{const on=$('stage').classList.contains('on');$('scr').style.transform=on?`scale(${set.fx?-1:1},${set.fy?-1:1})`:''};
+const set=Object.assign({lead:18,size:18,hor:36,fx:false,fy:true,col:'w',type:'sedan',day:false},store.get('set')||{});if(!CARS[set.type])set.type='sedan';
+const label=()=>{$('mn').setAttribute('aria-pressed',!set.day);$('md').setAttribute('aria-pressed',!!set.day);$('proj').textContent=set.day?'全画面で見る':'ガラスに映す';$('fx').disabled=$('fy').disabled=!!set.day;gl?.bright(set.day);$('leadO').value=set.lead+'m';$('sizeO').value=(set.size/10).toFixed(1)+'倍';$('horO').value=set.hor+'%';for(const k of['fx','fy'])$(k).setAttribute('aria-pressed',set[k]);$('play').textContent=run?'一時停止':'走らせる';gl?.type(set.type);gl?.color(set.col);$('vo').setAttribute('aria-pressed',!!set.voice);$('dc').setAttribute('aria-pressed',mode==='demo'&&demoR===demo);$('dh').setAttribute('aria-pressed',mode==='demo'&&demoR===demoHw);for(const b of $('cols').children)b.setAttribute('aria-pressed',b.dataset.c===set.col);for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.k===set.type);flip()};
+const flip=()=>{const on=$('stage').classList.contains('on');$('scr').style.transform=on&&!set.day?`scale(${set.fx?-1:1},${set.fy?-1:1})`:''};
 for(const k of['lead','size','hor']){$(k).value=set[k];$(k).oninput=()=>{set[k]=+$(k).value;store.set('set',set);label()}}
 for(const k of['fx','fy'])$(k).onclick=()=>{set[k]=!set[k];store.set('set',set);label()};
+for(const[i,d]of[['mn',false],['md',true]])$(i).onclick=()=>{set.day=d;store.set('set',set);label()};
 $('types').onclick=e=>{const k=e.target.dataset.k;if(k){set.type=k;store.set('set',set);label()}};
 $('cols').onclick=e=>{const k=e.target.dataset.c;if(k){set.col=k;store.set('set',set);label()}};
 const fast=()=>route===demoHw||!!route.turns.find(t=>t.s>s-4)?.hw;
@@ -358,7 +363,7 @@ function ghost(sg,t,blink){
 }
 function real(sg,t,o,dt){const q=ground(sg,rel);if(q[1]<3)return gl.hide();
   gl.draw({r:q[0],f:q[1],rel:wrap(dirAt(route,sg,4)-yaw)+clamp(drel/Math.max(8,v),-.12,.12),k:carK(),F,W,H,cx:CX,hor:set.hor/100,cam:CAM,side:o.side,brake:o.brake,dist:sg,curve:wrap(dirAt(route,sg+4,4)-dirAt(route,Math.max(0,sg-4),4))*.25,moving:v>.5,t,dt})}
-function text(t,x,y,px,al='left',f='#f2fbff'){c.font=`700 ${px}px "Zen Kaku Gothic New","Hiragino Sans",sans-serif`;const w=c.measureText(t).width,mx=W*COL-x;if(big&&al==='left'&&w>mx)c.font=c.font.replace(/[\d.]+px/,px*mx/w+'px');c.textAlign=al;c.fillStyle=f;c.fillText(t,x,y)}
+function text(t,x,y,px,al='left',f='#f2fbff'){c.font=`700 ${px}px "Zen Kaku Gothic New","Hiragino Sans",sans-serif`;const w=c.measureText(t).width,mx=W*COL-x;if(big&&al==='left'&&w>mx)c.font=c.font.replace(/[\d.]+px/,px*mx/w+'px');c.textAlign=al;c.fillStyle=f;if(set.day){c.strokeStyle=f;c.lineWidth=parseFloat(c.font.split(' ')[1])*.05;c.lineJoin='round';c.strokeText(t,x,y)}c.fillText(t,x,y)}
 let last=performance.now(),clock=0;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;if(!W||!H)return requestAnimationFrame(frame);
@@ -377,10 +382,10 @@ function frame(now){
     const q=ground(sg,rel),a=dirAt(route,sg,4)-yaw,k=carK(),C=CARS[set.type],z=F/Math.max(3,q[1]-C.y[1]*k*Math.abs(Math.cos(a))),x=F*q[0]/Math.max(3,q[1]),hf=k*((C.hw+.15)*Math.abs(Math.cos(a))+(C.y[1]+.1)*Math.abs(Math.sin(a)))*z,l=W*COL+12+hf-x,r=W-8-hf-x;
     CX=Math.max(l,Math.min(r,W*(1+COL)/2))}
   const wide=route.turns.some(t=>t.hw)?5.4:3.4;
-  if(!proj){for(const t of route.turns)if(t.hw&&t.s-s<130&&t.s-s>-90){const o=at(route,t.s-30),h=dirAt(route,Math.max(0,t.s-70),20),e=(d,x)=>view(o[0]+Math.sin(h)*d+Math.cos(h)*x,o[1]+Math.cos(h)*d-Math.sin(h)*x);
-      for(let d=180;d>=0;d-=6){const q=[e(d,-wide),e(d+6.1,-wide),e(d+6.1,wide),e(d,wide)];if(q.every(u=>u[1]>2.5))poly(q.map(u=>scr(u[0],u[1],0)),'#15191b')}}
-    for(let i=Math.floor(s/4)*4+(wide>4?160:96);i>=s;i-=4)if(i+4<=route.len)strip(i,i+4.05,-wide,wide,'#20282c')}
-  const dots=Math.floor(s/6)*6;for(let i=dots+84;i>s+3;i-=6)if(i+2.6<route.len){const o=rel*clamp((i-s)/lead,0,1);strip(i,i+2.6,o-.28,o+.28,`rgba(143,208,232,${clamp(1.1-(i-s)/90,.15,.9)})`)}
+  const day=set.day;if(!proj||day){for(const t of route.turns)if(t.hw&&t.s-s<130&&t.s-s>-90){const o=at(route,t.s-30),h=dirAt(route,Math.max(0,t.s-70),20),e=(d,x)=>view(o[0]+Math.sin(h)*d+Math.cos(h)*x,o[1]+Math.cos(h)*d-Math.sin(h)*x);
+      for(let d=180;d>=0;d-=6){const q=[e(d,-wide),e(d+6.1,-wide),e(d+6.1,wide),e(d,wide)];if(q.every(u=>u[1]>2.5))poly(q.map(u=>scr(u[0],u[1],0)),day?'#333e43':'#15191b')}}
+    for(let i=Math.floor(s/4)*4+(wide>4?160:96);i>=s;i-=4)if(i+4<=route.len)strip(i,i+4.05,-wide,wide,day?'#46545b':'#20282c')}
+  const dots=Math.floor(s/6)*6;for(let i=dots+84;i>s+3;i-=6)if(i+2.6<route.len){const o=rel*clamp((i-s)/lead,0,1);const q=day?.42:.28;strip(i,i+2.6,o-q,o+q,`rgba(143,208,232,${clamp(1.1-(i-s)/90,day?.5:.15,day?1:.9)})`)}
   const gt=hw?(next.side&&((gap<700&&Math.abs(aim-rel)>.35)||gap<170)?next:null):route.turns.find(t=>!t.hw&&sg>t.s-32&&sg<t.s+9);
   (gl?real:ghost)(sg,clock,{side:gt?(gt.right?1:-1):0,brake:brake||v<.5||(next&&!hw&&gap<45&&gap>8)},dt);
   const m=W*.04+4,room=big?W*COL-m:W-m*2,

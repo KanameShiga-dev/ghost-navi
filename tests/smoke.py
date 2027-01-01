@@ -53,6 +53,11 @@ with sync_playwright() as p:
     assert len(man) == 3 and man[0]["right"], man
     man = man[1:]
     assert man[0]["to"] == "大阪・京都方面" and man[0]["lanes"] == [1, 0] and man[1]["exit"], man
+    tf = lambda: g.evaluate("document.querySelector('#scr').style.transform")
+    g.click("#md"); g.click("#proj"); assert tf() == "", tf()
+    g.click("#stage"); g.click("#exit"); assert g.is_disabled("#fy")
+    g.click("#mn"); g.click("#proj"); assert tf() == "scale(1, -1)", tf()
+    g.click("#stage"); g.click("#exit")
     for k in ["kei", "suv", "van", "mini", "sedan"]:
         g.click(f"#types [data-k={k}]"); g.wait_for_timeout(300)
         assert g.get_attribute(f"#types [data-k={k}]", "aria-pressed") == "true"
