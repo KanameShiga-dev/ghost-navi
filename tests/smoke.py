@@ -53,6 +53,9 @@ with sync_playwright() as p:
     assert len(man) == 3 and man[0]["right"], man
     man = man[1:]
     assert man[0]["to"] == "大阪・京都方面" and man[0]["lanes"] == [1, 0] and man[1]["exit"], man
+    for k in ["kei", "suv", "van", "mini", "sedan"]:
+        g.click(f"#types [data-k={k}]"); g.wait_for_timeout(300)
+        assert g.get_attribute(f"#types [data-k={k}]", "aria-pressed") == "true"
     g.click("#pv"); g.click("#nx"); g.wait_for_timeout(1000)
     g.click("#go"); g.wait_for_timeout(300)
     w, h = g.evaluate("[document.querySelector('#cv').clientWidth, document.querySelector('#cv').clientHeight]")
