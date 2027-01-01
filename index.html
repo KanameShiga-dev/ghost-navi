@@ -56,6 +56,8 @@ a{color:#8fd0e8}
 <div class="row"><button id="dc">街なかのデモ</button><button id="dh">高速の分岐デモ</button><button id="vo">音声案内</button><button id="nx">次の案内へ進む</button></div>
 <p class="note">最初は架空の経路のデモ走行です。灰色の道路は確認用で、「ガラスに映す」を押すと消えます。高速の分岐では、700m手前からゴーストが進む側へ寄ります。「ガラスに映す」と「GPSで先導開始」は、横向きの全画面で表示します。映している間は画面に触れると終了ボタンが出ます。</p>
 
+<p class="note" id="a2hs" hidden>iPhoneでURLの欄を消すには、Safariの共有メニューから「ホーム画面に追加」を選び、追加したアイコンから開きます。</p>
+
 <h2>ガラスに映す向き</h2>
 <p class="note">映った像が逆さなら上下、文字が裏返しなら左右を切り替えます。</p>
 <div class="row"><button id="fy">上下反転</button><button id="fx">左右反転</button></div>
@@ -315,8 +317,9 @@ function strip(a,b,x1,x2,fill){const l=[],r=[];for(let i=a;i<=b+.01;i+=(b-a)/2){
 const box=(x0,x1,y0,y1,z0,X,Y0,Y1,z1)=>[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[-X,Y0,z1],[X,Y0,z1],[X,Y1,z1],[-X,Y1,z1]];
 const faces=[[2,3,7,6],[3,0,4,7],[1,2,6,5],[4,5,6,7],[0,1,5,4]];
 const body=box(-.9,.9,-2,2,.35,.88,-1.95,1.8,.92),cabin=box(-.82,.82,-1.75,.9,.92,.62,-1.25,.1,1.5);
+let big=false;const carK=()=>{const k=set.size/10;return big?Math.max(k,Math.min(k*1.5,3.6)):k}; // 横向きの全画面では車を大きくする
 function ghost(sg,t,blink){
-  const p=at(route,sg),h=dirAt(route,sg,4),k=set.size/10,bob=.06*Math.sin(t*2.5);
+  const p=at(route,sg),h=dirAt(route,sg,4),k=carK(),bob=.06*Math.sin(t*2.5);
   const pr=([x,y,z])=>{x*=k;y*=k;const q=view(p[0]+x*Math.cos(h)+y*Math.sin(h),p[1]-x*Math.sin(h)+y*Math.cos(h));return q[1]<2?null:scr(q[0],q[1],z*k+bob)};
   const face=(vs,fill,line)=>{const q=vs.map(pr);if(q.some(x=>!x))return;let a=0;q.forEach((u,i)=>{const w=q[(i+1)%q.length];a+=u[0]*w[1]-w[0]*u[1]});if(a>=0)return;poly(q,fill);if(line){c.strokeStyle=line;c.lineWidth=2;c.lineJoin='round';c.stroke()}};
   const back=(x0,x1,z0,z1,y,f)=>face([[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]],f);
@@ -330,7 +333,7 @@ function ghost(sg,t,blink){
     const q=pr([r?1.35:-1.35,-2,1]);if(q){const z=H*.045*(r?1:-1);poly([[q[0]-z,q[1]-Math.abs(z)],[q[0]+z*.7,q[1]],[q[0]-z,q[1]+Math.abs(z)]],'#ffc23d')}}
 }
 function real(sg,t,o,dt){const q=ground(sg,rel);if(q[1]<3)return gl.hide();
-  gl.draw({r:q[0],f:q[1],rel:wrap(dirAt(route,sg,4)-yaw)+clamp(drel/Math.max(8,v),-.12,.12),k:set.size/10,F,W,H,hor:set.hor/100,cam:CAM,side:o.side,brake:o.brake,dist:sg,curve:wrap(dirAt(route,sg+4,4)-dirAt(route,Math.max(0,sg-4),4))*.25,moving:v>.5,t,dt})}
+  gl.draw({r:q[0],f:q[1],rel:wrap(dirAt(route,sg,4)-yaw)+clamp(drel/Math.max(8,v),-.12,.12),k:carK(),F,W,H,hor:set.hor/100,cam:CAM,side:o.side,brake:o.brake,dist:sg,curve:wrap(dirAt(route,sg+4,4)-dirAt(route,Math.max(0,sg-4),4))*.25,moving:v>.5,t,dt})}
 function text(t,x,y,px,al='left',f='#f2fbff'){c.font=`700 ${px}px "Zen Kaku Gothic New","Hiragino Sans",sans-serif`;c.textAlign=al;c.fillStyle=f;c.fillText(t,x,y)}
 let last=performance.now(),clock=0;
 function frame(now){
@@ -339,7 +342,7 @@ function frame(now){
   if(mode==='gps'&&ready){clock+=dt;const age=(now-fix.t)/1000;if(age<4){s+=v*dt;s+=(fix.s+v*age-s)*Math.min(1,dt*1.5)}else if(v>14&&age<120)s+=v*dt;s=clamp(s,0,route.len)}
   c.clearRect(0,0,W,H);c.fillStyle='#000';c.fillRect(0,0,W,H);
   P0=at(route,s);yaw=dirAt(route,s+2,5);F=Math.min(W*.8,H*1.35);
-  const px=clamp(H*.09,18,54),proj=$('stage').classList.contains('on');
+  const proj=$('stage').classList.contains('on');big=proj&&W>H;const px=big?clamp(H*.15,30,90):clamp(H*.09,18,54);
   if(!ready||off){gl?.hide();text(off?'経路から離れています':'GPSを待っています',W/2,H*.5,px*.8,'center');return requestAnimationFrame(frame)}
   const next=route.turns.find(t=>t.s>s-4),gap=next?next.s-s:1e9;
   const hw=!!next?.hw,after=next&&route.turns.find(t=>t.s>next.s+1&&t.s-next.s<700);if(next)announce(next,gap);
@@ -353,23 +356,24 @@ function frame(now){
   const dots=Math.floor(s/6)*6;for(let i=dots+84;i>s+3;i-=6)if(i+2.6<route.len){const o=rel*clamp((i-s)/lead,0,1);strip(i,i+2.6,o-.28,o+.28,`rgba(143,208,232,${clamp(1.1-(i-s)/90,.15,.9)})`)}
   const gt=hw?(next.side&&((gap<700&&Math.abs(aim-rel)>.35)||gap<170)?next:null):route.turns.find(t=>!t.hw&&sg>t.s-32&&sg<t.s+9);
   (gl?real:ghost)(sg,clock,{side:gt?(gt.right?1:-1):0,brake:brake||v<.5||(next&&!hw&&gap<45&&gap>8)},dt);
-  const m=W*.04+4;
+  const m=W*.04+4,room=big?W/2-m-carK()*F/Math.max(8,lead-2):W-m*2,
+    wrapT=(t,x,y,z,w)=>{const h=t.indexOf('・')+1||Math.ceil(t.length/2),l=big&&t.length*z>w?[t.slice(0,h),t.slice(h)]:[t],q=Math.min(z,w/Math.max(...l.map(k=>k.length)));l.forEach((k,i)=>text(k,x,y+q*(i*1.1+1),q));return q*(l.length*1.1-.1)}; // room: 車の左側の幅。入らない名前は2行にする
   if(route.len-s<25)text('まもなく目的地',m,m+px,px);
   else if(hw&&gap<2500){const u=px*1.15,x=m+u*.55,y=m+u*.75,on='#f2fbff',dim='#55646b',arm=(z,col)=>{c.strokeStyle=col;c.lineWidth=u*.17;c.lineCap='butt';c.lineJoin='round';c.beginPath();c.moveTo(x,y+u*.6);c.lineTo(x,y+u*.1);c.lineTo(x+z*u*.34,y-u*.42);c.stroke();if(col===on){const a=Math.atan2(z*.34,.52)||0;c.save();c.translate(x+z*u*.38,y-u*.48);c.rotate(a);poly([[-u*.22,u*.06],[0,-u*.24],[u*.22,u*.06]],on);c.restore()}};
     for(const z of[-1,1])if(z!==next.side)arm(z,dim);arm(next.side,on);
     const tx=m+u*1.4,d=gap>=1000?(gap/1000).toFixed(1)+'km先 ':gap<60?'ここを':Math.round(gap/50)*50+'m先 ';text(d+sideWord(next),tx,m+u*.8,u);let ly=m+u*1.55;
-    if(next.to){text(next.to,tx,ly,u*.56);ly+=u*.3}else ly-=u*.4;
+    if(next.to){ly+=wrapT(next.to,tx,ly-u*.56,u*.56,room-u*1.4-(next.side<0?2.7*F/Math.max(8,lead-2):0))-u*.26}else ly-=u*.4;
     if(next.lanes&&gap<1200){next.lanes.forEach((k,i)=>{const X=tx+i*u*.5;c.fillStyle=k?on:'#2c363b';c.fillRect(X,ly,u*.42,u*.62);if(k)poly([[X+u*.21,ly+u*.12],[X+u*.35,ly+u*.34],[X+u*.07,ly+u*.34]],'#000')});ly+=u*.62}
     if(after)text(`続いて${Math.round((after.s-next.s)/50)*50}m後 ${after.hw?sideWord(after):after.right?'右':'左'}`,tx,ly+u*.62,u*.48,'left','#b9dcea')}
   else if(next&&gap<400){const x=m+px*.5,y=m+px*.55,z=next.right?1:-1;c.strokeStyle='#f2fbff';c.lineWidth=px*.15;c.lineJoin='miter';c.beginPath();c.moveTo(x-z*px*.25,y+px*.5);c.lineTo(x-z*px*.25,y-px*.1);c.lineTo(x+z*px*.2,y-px*.1);c.stroke();
     poly([[x+z*px*.15,y-px*.38],[x+z*px*.5,y-px*.1],[x+z*px*.15,y+px*.18]],'#f2fbff');
     text((gap<15?'ここを':Math.round(gap/10)*10+'m先 ')+((next.right?'右':'左')+(next.soft?'方向':'')),m+px*1.3,m+px*.95,px);
-    if(next.at)text(next.at,m,m+px*2.1,Math.min(px*.9,(W-m*2)/next.at.length))}
+    if(next.at)wrapT(next.at,m,m+px*1.2,px*.9,room)}
   else text('道なり',m,m+px,px);
   if(mode==='gps'&&fix&&(now-fix.t)/1000>5)text(v>14&&now-fix.t<120000?'GPS途切れ 位置は推定':'GPS途切れ',W-m,H-m,px*.55,'right','#ffc23d');
   requestAnimationFrame(frame);
 }
-label();buttons();if(saved)say('前回の経路が残っています。デモでもGPSでも使えます。');requestAnimationFrame(frame);
+$('a2hs').hidden=!/iPhone/.test(navigator.userAgent)||!!navigator.standalone;label();buttons();if(saved)say('前回の経路が残っています。デモでもGPSでも使えます。');requestAnimationFrame(frame);
 }
 </script>
 </body>
