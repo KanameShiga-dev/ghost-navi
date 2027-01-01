@@ -9,7 +9,8 @@ THREE = (ROOT / "node_modules/three/build/three.min.js").read_text()
 CORS = {"access-control-allow-origin": "*"}
 CO = [[135.87, 35.0], [135.87, 35.02], [135.8693, 35.0225], [135.866, 35.03], [135.86, 35.06]]
 STEPS = [
-    {"distance": 2200, "duration": 90, "name": "", "maneuver": {"type": "depart", "location": CO[0]}},
+    {"distance": 1100, "duration": 90, "name": "", "maneuver": {"type": "depart", "location": CO[0]}},
+    {"distance": 1100, "duration": 45, "name": "", "maneuver": {"type": "turn", "modifier": "right", "location": [135.87, 35.01]}},
     {"distance": 500, "duration": 22, "name": "", "destinations": "E1: 大阪, 京都",
      "intersections": [{"lanes": [{"valid": True, "indications": ["left"]}, {"valid": False, "indications": ["straight"]}]}],
      "maneuver": {"type": "fork", "modifier": "slight left", "location": CO[1]}},
@@ -28,6 +29,7 @@ def fake(route):
     if "three.min" in u: return route.fulfill(body=THREE, content_type="text/javascript")
     if "nominatim" in u: return route.fulfill(json=[{"display_name": "目的地, 試験市", "lat": "35.06", "lon": "135.86"}], headers=CORS)
     if "gsi.go.jp" in u: return route.fulfill(json=[], headers=CORS)
+    if "overpass" in u: return route.fulfill(json={"elements": [{"type": "node", "lat": 35.0101, "lon": 135.87, "tags": {"name": "試験町", "highway": "traffic_signals"}}]}, headers=CORS)
     if "osrm" in u: return route.fulfill(json={"code": "Ok", "routes": [{"distance": 6900, "duration": 270, "geometry": {"coordinates": CO}, "legs": [{"steps": STEPS}]}]}, headers=CORS)
     if "127.0.0.1" in u: return route.continue_()
     route.abort()
@@ -47,9 +49,15 @@ with sync_playwright() as p:
     g.fill("#q", "目的地"); g.click("#sf button"); g.click("#hits button")
     g.wait_for_function("document.querySelector('#msg').textContent.includes('6.9km')")
     man = g.evaluate("JSON.parse(localStorage.getItem('ghost-man'))")
-    assert len(man) == 2 and man[0]["to"] == "大阪・京都方面" and man[0]["lanes"] == [1, 0] and man[1]["exit"], man
+    g.wait_for_function("JSON.parse(localStorage.getItem('ghost-man'))[0].at === '試験町'")
+    assert len(man) == 3 and man[0]["right"], man
+    man = man[1:]
+    assert man[0]["to"] == "大阪・京都方面" and man[0]["lanes"] == [1, 0] and man[1]["exit"], man
     g.click("#pv"); g.click("#nx"); g.wait_for_timeout(1000)
-    g.click("#go")
+    g.click("#go"); g.wait_for_timeout(300)
+    w, h = g.evaluate("[document.querySelector('#cv').clientWidth, document.querySelector('#cv').clientHeight]")
+    assert w > h, (w, h)
+    g.click("#stage"); g.click("#exit")
     for i in range(6):
         c.set_geolocation({"latitude": 35.0160 + i * .00018, "longitude": 135.87002, "accuracy": 8}); g.wait_for_timeout(700)
     assert "先導中" in msg(), msg()

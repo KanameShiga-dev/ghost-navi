@@ -19,6 +19,10 @@ body{margin:0;color-scheme:dark;background:#000;color:#eef3f5;font:16px/1.7 "Zen
 #stage.on{position:fixed;inset:0;z-index:9}
 #stage.on #scr{height:100%}
 #exit{position:absolute;right:16px;bottom:16px}
+@media(orientation:portrait){ /* 端末が縦のままでも横向きに表示する。反転(transform)とは別の指定で回す */
+#stage.on #scr{position:absolute;inset:auto;left:50%;top:50%;width:100vh;width:100dvh;height:100vw;translate:-50% -50%;rotate:90deg}
+#stage.on #exit{right:auto;left:16px;transform-origin:0 100%;transform:rotate(90deg) translateX(-100%)}
+}
 main{background:#1b2226;padding:24px max(5vw,16px) 48px}
 .in{max-width:900px;margin:auto}
 h1{font-size:32px;line-height:1.1;margin:0 0 8px}
@@ -50,7 +54,7 @@ a{color:#8fd0e8}
 <p>少し前を走るゴーストについて行きます。曲がり角では減速し、ウインカーを出して先に曲がります。</p>
 <div class="row"><button class="main" id="proj">ガラスに映す</button><button id="play">一時停止</button></div>
 <div class="row"><button id="dc">街なかのデモ</button><button id="dh">高速の分岐デモ</button><button id="vo">音声案内</button><button id="nx">次の案内へ進む</button></div>
-<p class="note">最初は架空の経路のデモ走行です。灰色の道路は確認用で、「ガラスに映す」を押すと消えます。高速の分岐では、700m手前からゴーストが進む側へ寄ります。映している間は画面に触れると終了ボタンが出ます。</p>
+<p class="note">最初は架空の経路のデモ走行です。灰色の道路は確認用で、「ガラスに映す」を押すと消えます。高速の分岐では、700m手前からゴーストが進む側へ寄ります。「ガラスに映す」と「GPSで先導開始」は、横向きの全画面で表示します。映している間は画面に触れると終了ボタンが出ます。</p>
 
 <h2>ガラスに映す向き</h2>
 <p class="note">映った像が逆さなら上下、文字が裏返しなら左右を切り替えます。</p>
@@ -72,7 +76,7 @@ a{color:#8fd0e8}
 <details><summary>記録した道やGPXファイルを使う</summary>
 <p>一度走って記録した道を、次からゴーストが先導します。</p>
 <div class="row"><button id="rec">経路を記録</button><label class="file">GPXを読み込む<input type="file" id="gpx"></label><button id="del" disabled>保存経路を削除</button></div></details>
-<p class="note">検索した言葉は国土地理院とNominatimに、現在地と目的地はOSRMの公開サーバーに送られます。経路はこの端末に保存します。地図データ © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
+<p class="note">検索した言葉は国土地理院とNominatimに、現在地と目的地はOSRMの公開サーバーに、曲がり角の位置は交差点名を調べるためOverpass APIに送られます。経路はこの端末に保存します。地図データ © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
 </div>
 <p id="nogps" class="note">このページ上では位置情報を使えません。GitHub Pagesなどに置いて直接開くと、目的地の検索とGPS先導が使えます。</p>
 </div></main>
@@ -112,7 +116,7 @@ function build(raw,origin,man){
 const at=(r,s)=>{const k=clamp(s/STEP,0,r.pts.length-1),i=Math.min(Math.floor(k),r.pts.length-2),t=k-i,a=r.pts[i],b=r.pts[i+1];return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]};
 const dirAt=(r,s,w)=>{const a=at(r,Math.max(0,s-w)),b=at(r,Math.min(r.len,s+w));return Math.atan2(b[0]-a[0],b[1]-a[1])};
 const toM=(lat,lon,o)=>[(lon-o[1])*111320*Math.cos(o[0]*Math.PI/180),(lat-o[0])*110950];
-const fromGeo=(g,man)=>build(g.map(p=>toM(p[0],p[1],g[0])),g[0],man&&man.map(m=>Array.isArray(m)?{p:toM(m[0],m[1],g[0]),right:m[2],soft:m[3]}:{...m,p:toM(m.p[0],m.p[1],g[0])}));
+const fromGeo=(g,man)=>Object.assign(build(g.map(p=>toM(p[0],p[1],g[0])),g[0],man&&man.map(m=>Array.isArray(m)?{p:toM(m[0],m[1],g[0]),right:m[2],soft:m[3]}:{...m,p:toM(m.p[0],m.p[1],g[0])})),{man});
 /* ---- 実写調の車（特定の車種ではない自作の形） ---- */
 function makeCar(canvas){
   const T=THREE,mix=(a,b,t)=>a+(b-a)*t,lin=(k,x)=>{let i=1;while(i<k.length-1&&x>k[i][0])i++;const a=k[i-1],b=k[i],t=clamp((x-a[0])/(b[0]-a[0]),0,1);return mix(a[1],b[1],t)},
@@ -221,7 +225,7 @@ $('vo').onclick=()=>{set.voice=!set.voice;store.set('set',set);label();if(set.vo
 const sideWord=t=>t.side===0?'中央':t.right?'右側':'左側';
 function announce(t,gap){if(!set.voice)return;const k=(t.hw?[2000,1000,500,200]:[300,80]).filter(x=>gap<=x).pop();if(!k||gap<k*.6||gap<25)return;const id=t.s+'-'+k;if(said[id])return;said[id]=1;
   const d=k===200||k===80?'まもなく':k>=1000?`${k/1000}キロ先`:`${k}メートル先`;
-  speak(t.hw?`${d}、${t.exit?'出口':'分岐'}です。${sideWord(t)}へ。${t.to?t.to+'。':''}`:`${d}、${t.right?'右':'左'}${t.soft?'方向':''}です。`)}
+  speak(t.hw?`${d}、${t.exit?'出口':'分岐'}です。${sideWord(t)}へ。${t.to?t.to+'。':''}`:`${d}、${t.at?t.at+'を':''}${t.right?'右':'左'}${t.soft?'方向':''}です。`)}
 $('play').onclick=()=>{run=!run;label()};
 
 /* ---- 表示画面 ---- */
@@ -240,7 +244,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(mode==='
 let recording=false,log=[],saved=store.get('route'),man=store.get('man'),dest=null,asked=0,busy=false;
 const opts={enableHighAccuracy:true,maximumAge:0,timeout:20000};
 const stop=()=>{if(wid!==null)navigator.geolocation.clearWatch(wid);wid=null};
-const fail=e=>say(e.code===1?'位置情報が許可されていません。ブラウザの設定で許可してください。':'位置情報を取得できません。空の開けた場所で待ってください。');
+const fail=e=>{if(e.code===1)project(false);say(e.code===1?'位置情報が許可されていません。ブラウザの設定で許可してください。':'位置情報を取得できません。空の開けた場所で待ってください。')};
 const buttons=()=>{$('go').disabled=!saved||recording;$('pv').disabled=!saved||recording||mode==='gps';$('nx').disabled=mode==='gps';$('del').disabled=!saved||recording||mode==='gps';$('rec').disabled=mode==='gps';$('gpx').disabled=recording||mode==='gps';$('rec').textContent=recording?'記録を終えて保存':'経路を記録';$('rec').setAttribute('aria-pressed',recording);$('go').textContent=mode==='gps'?'GPS先導を終了':'GPSで先導開始'};
 const keep=(g,name)=>{if(g.length<2)return say('経路として使える点が足りません。');const r=fromGeo(g);if(r.len<50)return say('経路が短すぎます。50m以上必要です。');
   saved=g;man=null;dest=null;store.del('man');const ok=store.set('route',g);say(`${name}（${(r.len/1000).toFixed(1)}km、曲がり角${r.turns.length}か所）。${ok?'':'保存できないため、ページを閉じると消えます。'}`)};
@@ -259,7 +263,7 @@ function match(p,hd){ // 近くの区間を優先し、見失ったら全体か�
   const i=Math.round(s/STEP);let r=ready?scan(i-20,i+100):[1e9,0];if(r[0]>45)r=scan(0,route.pts.length);return r}
 $('go').onclick=()=>{
   if(mode==='gps'){stop();mode='demo';route=demoR;s=100;v=10;off=false;ready=true;said={};rel=0;say('');buttons();label();return}
-  route=fromGeo(saved,man);mode='gps';said={};rel=0;if(set.voice===undefined)set.voice=true;if(set.voice)speak('案内を始めます');label();ready=false;off=false;miss=0;fix=null;v=0;s=0;awake();say('GPSを待っています。');buttons();
+  route=fromGeo(saved,man);mode='gps';said={};rel=0;if(set.voice===undefined)set.voice=true;if(set.voice)speak('案内を始めます');label();ready=false;off=false;miss=0;fix=null;v=0;s=0;project(true);say('GPSを待っています。');buttons();
   wid=navigator.geolocation.watchPosition(g=>{const k=g.coords;if(k.accuracy>50)return;
     const p=toM(k.latitude,k.longitude,route.origin),t=performance.now();
     const sp=k.speed!==null&&k.speed>=0?k.speed:fix?Math.hypot(p[0]-fix.p[0],p[1]-fix.p[1])/Math.max(.5,(t-fix.t)/1000):0;
@@ -270,19 +274,25 @@ $('go').onclick=()=>{
     say(off?(busy?'経路を探し直しています。':'経路から離れています。'):'GPSで先導中')},fail,opts)};
 
 /* ---- 目的地と経路 ---- */
-const getJ=async u=>{const a=new AbortController(),t=setTimeout(()=>a.abort(),15000);try{const r=await fetch(u,{signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
+const getJ=async(u,o)=>{const a=new AbortController(),t=setTimeout(()=>a.abort(),15000);try{const r=await fetch(u,{...o,signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
 function guide(st){const o=[]; // 合流は案内せず、分岐・出口は行き先と車線も拾う
   st.forEach((x,i)=>{const m=x.maneuver,md=m.modifier||'',prev=st[i-1],kmh=prev&&prev.duration?prev.distance/prev.duration*3.6:0,ramp=m.type==='off ramp',hw=ramp||(m.type==='fork'&&kmh>55),side=/left/.test(md)?-1:/right/.test(md)?1:0;
     if(/^(depart|arrive|merge|new name|continue|notification|exit)/.test(m.type)||(!side&&!hw))return;
     const d=(x.destinations||'').split(':').pop().split(/[,;]/).map(t=>t.trim()).filter(Boolean).slice(0,2).join('・'),l=x.intersections?.[0]?.lanes;
     o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:ramp,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null})});return o}
+async function names(mm){ // 曲がり角の交差点名。取れなくても案内は続ける
+  const l=mm.filter(m=>!m.hw).slice(0,80);if(!l.length)return;
+  const q='[out:json][timeout:12];('+l.map(m=>`nwr(around:60,${m.p[0].toFixed(5)},${m.p[1].toFixed(5)})[name][~"^(highway|junction)$"~"^(traffic_signals|yes)$"];`).join('')+');out center tags;';
+  try{const j=await getJ('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:q})});
+    for(const m of l){let b=35;for(const e of j.elements||[]){const k=e.center||e,d=Math.hypot(...toM(k.lat,k.lon,m.p));if(d<b){b=d;m.at=String(e.tags['name:ja']||e.tags.name).slice(0,16)}}}
+    if(man===mm)store.set('man',mm);if(route.man===mm)route.turns.forEach((t,i)=>t.at=mm[i].at)}catch{}}
 async function routeTo(lat,lon,d,hd){
   asked=Date.now();const b=hd===null||hd===undefined?'':`&bearings=${Math.round((hd*180/Math.PI+360)%360)},60;`;
   const j=await getJ(`https://router.project-osrm.org/route/v1/driving/${lon.toFixed(6)},${lat.toFixed(6)};${d.lon},${d.lat}?overview=full&geometries=geojson&steps=true${b}`);
   if(j.code!=='Ok'||!j.routes?.[0])throw Error(j.code);
   const r=j.routes[0],g=r.geometry.coordinates.map(p=>[p[1],p[0]]),mm=guide(r.legs.flatMap(l=>l.steps));
   if(g.length<2||r.distance<50)throw Error('short');
-  saved=g;man=mm;dest=d;const ok=store.set('route',g)&&store.set('man',mm);if(!ok){store.del('route');store.del('man')}return r}
+  saved=g;man=mm;dest=d;const ok=store.set('route',g)&&store.set('man',mm);if(!ok){store.del('route');store.del('man')}names(mm);return r}
 const reroute=async(k,hd)=>{busy=true;try{await routeTo(k.latitude,k.longitude,dest,hd);if(mode==='gps'){route=fromGeo(saved,man);said={};s=0;ready=false;miss=0;off=false}}catch{}finally{busy=false}};
 $('sf').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').blur();$('hits').replaceChildren();say('探しています。');const Q=encodeURIComponent(q);
   const [a,b]=await Promise.allSettled([getJ('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=jp&accept-language=ja&limit=4&q='+Q),getJ('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+Q)]);
@@ -353,7 +363,8 @@ function frame(now){
     if(after)text(`続いて${Math.round((after.s-next.s)/50)*50}m後 ${after.hw?sideWord(after):after.right?'右':'左'}`,tx,ly+u*.62,u*.48,'left','#b9dcea')}
   else if(next&&gap<400){const x=m+px*.5,y=m+px*.55,z=next.right?1:-1;c.strokeStyle='#f2fbff';c.lineWidth=px*.15;c.lineJoin='miter';c.beginPath();c.moveTo(x-z*px*.25,y+px*.5);c.lineTo(x-z*px*.25,y-px*.1);c.lineTo(x+z*px*.2,y-px*.1);c.stroke();
     poly([[x+z*px*.15,y-px*.38],[x+z*px*.5,y-px*.1],[x+z*px*.15,y+px*.18]],'#f2fbff');
-    text((gap<15?'ここを':Math.round(gap/10)*10+'m先 ')+((next.right?'右':'左')+(next.soft?'方向':'')),m+px*1.3,m+px*.95,px)}
+    text((gap<15?'ここを':Math.round(gap/10)*10+'m先 ')+((next.right?'右':'左')+(next.soft?'方向':'')),m+px*1.3,m+px*.95,px);
+    if(next.at)text(next.at,m,m+px*2.1,Math.min(px*.9,(W-m*2)/next.at.length))}
   else text('道なり',m,m+px,px);
   if(mode==='gps'&&fix&&(now-fix.t)/1000>5)text(v>14&&now-fix.t<120000?'GPS途切れ 位置は推定':'GPS途切れ',W-m,H-m,px*.55,'right','#ffc23d');
   requestAnimationFrame(frame);
