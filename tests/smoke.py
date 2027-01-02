@@ -10,7 +10,8 @@ CORS = {"access-control-allow-origin": "*"}
 CO = [[135.87, 35.0], [135.87, 35.02], [135.8693, 35.0225], [135.866, 35.03], [135.86, 35.06]]
 STEPS = [
     {"distance": 1100, "duration": 90, "name": "", "maneuver": {"type": "depart", "location": CO[0]}},
-    {"distance": 1100, "duration": 45, "name": "", "maneuver": {"type": "turn", "modifier": "right", "location": [135.87, 35.01]}},
+    {"distance": 1100, "duration": 45, "name": "", "intersections": [{"location": [135.87, 35.01], "bearings": [0, 90, 180, 270], "entry": [True, True, False, False], "in": 2, "out": 0}],
+     "maneuver": {"type": "turn", "modifier": "right", "location": [135.87, 35.01]}},
     {"distance": 500, "duration": 22, "name": "", "destinations": "E1: 大阪, 京都",
      "intersections": [{"lanes": [{"valid": True, "indications": ["left"]}, {"valid": False, "indications": ["straight"]}]}],
      "maneuver": {"type": "fork", "modifier": "slight left", "location": CO[1]}},
@@ -51,6 +52,7 @@ with sync_playwright() as p:
     man = g.evaluate("JSON.parse(localStorage.getItem('ghost-man'))")
     g.wait_for_function("JSON.parse(localStorage.getItem('ghost-man'))[0].at === '試験町'")
     assert len(man) == 3 and man[0]["right"], man
+    assert len(man[0]["cr"]["r"]) == 2 and man[0]["cr"]["r"][1][1] == 0, man[0]
     man = man[1:]
     assert man[0]["to"] == "大阪・京都方面" and man[0]["lanes"] == [1, 0] and man[1]["exit"], man
     tf = lambda: g.evaluate("document.querySelector('#scr').style.transform")
@@ -61,7 +63,8 @@ with sync_playwright() as p:
     for k in ["kei", "suv", "van", "mini", "sedan"]:
         g.click(f"#types [data-k={k}]"); g.wait_for_timeout(300)
         assert g.get_attribute(f"#types [data-k={k}]", "aria-pressed") == "true"
-    g.click("#pv"); g.click("#nx"); g.wait_for_timeout(1000)
+    g.click("#cnt"); assert g.get_attribute("#cnt", "aria-pressed") == "true"
+    g.click("#dc"); g.wait_for_timeout(600); g.click("#pv"); g.click("#nx"); g.wait_for_timeout(1000)
     g.click("#go"); g.wait_for_timeout(300)
     w, h = g.evaluate("[document.querySelector('#cv').clientWidth, document.querySelector('#cv').clientHeight]")
     assert w > h, (w, h)
