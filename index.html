@@ -72,6 +72,10 @@ a{color:#8fd0e8}
 <label class="sl" for="lead"><span>先導距離</span><input type="range" id="lead" min="12" max="40" value="18"><output id="leadO"></output></label>
 <label class="sl" for="size"><span>車の大きさ</span><input type="range" id="size" min="10" max="30" value="18"><output id="sizeO"></output></label>
 <label class="sl" for="hor"><span>地平線の高さ</span><input type="range" id="hor" min="15" max="65" value="36"><output id="horO"></output></label>
+<label class="sl" for="dim"><span>ほかの道の濃さ</span><input type="range" id="dim" min="0" max="100" step="10" value="60"><output id="dimO"></output></label>
+<p class="note">一般道の交差点では、曲がる道を白く太く、ほかの道を灰色で細く描きます。進入できない道はさらに薄くします。</p>
+<div class="row"><button id="cnt">「2本目」を表示</button></div>
+<p class="note">曲がる側の脇道を数えます。駐車場の入口や細い路地も数に入ることがあるため、目安です。</p>
 
 <h2>実際の道で使う</h2>
 <div id="gps" hidden>
@@ -229,17 +233,26 @@ function makeCar(canvas){
 }
 
 
-const demo=build([[0,0],[0,160],[90,160],[90,330],[-40,330],[-40,520],[60,600],[60,800]]);
+const DG=Math.PI/180,X=(i,o,...r)=>({i:i*DG,o:o*DG,r:r.map(a=>Array.isArray(a)?[a[0]*DG,0]:[a*DG,1])}), // 架空の街。角度は北から時計回り、[角度]は進入できない道
+  T=(x,y,right,cr,...sd)=>({p:[x,y],right,hw:false,side:right?1:-1,cr,sd:sd.map(([b,...q])=>({b,...X(...q)}))});
+const demo=build([[0,0],[0,160],[90,160],[90,330],[-40,330],[-40,520],[60,600],[60,800]],null,[
+  T(0,160,true,X(0,90,0,270),[45,0,0,90],[90,0,0,90,270]),   // 十字路。手前の右に脇道が2本
+  T(90,160,false,X(90,0,90),[45,90,90,180]),                 // 丁字路
+  T(90,330,false,X(0,270,0,[90]),[70,0,0,270]),              // 右は進入できない
+  T(-40,330,true,X(270,0,270,180,225),[60,270,270,0]),       // 五差路
+  T(-40,520,true,X(0,51,320)),                               // Y字路
+  T(60,600,false,X(51,0,51,120),[60,51,51,141])]);
 const demoHw=build([[0,0],[0,900],[-25,1060],[-90,1220],[-200,1400],[-260,1600],[-255,1760],[-215,1920],[-130,2090],[-60,2300],[-40,2700]],null,[
   {p:[0,900],hw:true,side:-1,right:false,to:'大阪・京都方面',lanes:[1,0,0]},{p:[-258,1680],hw:true,side:1,right:true,to:'神戸方面',lanes:[0,1]}]);
 let gl=null;try{if(self.THREE)gl=makeCar($('gl'))}catch(e){console.error(e)}
 let demoR=demo,rel=0,drel=0,route=demo,mode='demo',s=100,v=10,lead=18,brake=false,off=false,ready=true,run=!matchMedia('(prefers-reduced-motion:reduce)').matches,wid=null,fix=null,miss=0;
 
 /* ---- 設定 ---- */
-const set=Object.assign({lead:18,size:18,hor:36,fx:false,fy:true,col:'w',type:'sedan',day:false},store.get('set')||{});if(!CARS[set.type])set.type='sedan';
-const label=()=>{$('mn').setAttribute('aria-pressed',!set.day);$('md').setAttribute('aria-pressed',!!set.day);$('proj').textContent=set.day?'全画面で見る':'ガラスに映す';$('fx').disabled=$('fy').disabled=!!set.day;gl?.bright(set.day);$('leadO').value=set.lead+'m';$('sizeO').value=(set.size/10).toFixed(1)+'倍';$('horO').value=set.hor+'%';for(const k of['fx','fy'])$(k).setAttribute('aria-pressed',set[k]);$('play').textContent=run?'一時停止':'走らせる';gl?.type(set.type);gl?.color(set.col);$('vo').setAttribute('aria-pressed',!!set.voice);$('dc').setAttribute('aria-pressed',mode==='demo'&&demoR===demo);$('dh').setAttribute('aria-pressed',mode==='demo'&&demoR===demoHw);for(const b of $('cols').children)b.setAttribute('aria-pressed',b.dataset.c===set.col);for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.k===set.type);flip()};
+const set=Object.assign({lead:18,size:18,hor:36,fx:false,fy:true,col:'w',type:'sedan',day:false,dim:60,cnt:false},store.get('set')||{});if(!CARS[set.type])set.type='sedan';
+const label=()=>{$('mn').setAttribute('aria-pressed',!set.day);$('md').setAttribute('aria-pressed',!!set.day);$('proj').textContent=set.day?'全画面で見る':'ガラスに映す';$('fx').disabled=$('fy').disabled=!!set.day;gl?.bright(set.day);$('leadO').value=set.lead+'m';$('sizeO').value=(set.size/10).toFixed(1)+'倍';$('horO').value=set.hor+'%';$('dimO').value=set.dim?set.dim+'%':'なし';$('cnt').setAttribute('aria-pressed',!!set.cnt);for(const k of['fx','fy'])$(k).setAttribute('aria-pressed',set[k]);$('play').textContent=run?'一時停止':'走らせる';gl?.type(set.type);gl?.color(set.col);$('vo').setAttribute('aria-pressed',!!set.voice);$('dc').setAttribute('aria-pressed',mode==='demo'&&demoR===demo);$('dh').setAttribute('aria-pressed',mode==='demo'&&demoR===demoHw);for(const b of $('cols').children)b.setAttribute('aria-pressed',b.dataset.c===set.col);for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.k===set.type);flip()};
 const flip=()=>{const on=$('stage').classList.contains('on');$('scr').style.transform=on&&!set.day?`scale(${set.fx?-1:1},${set.fy?-1:1})`:''};
-for(const k of['lead','size','hor']){$(k).value=set[k];$(k).oninput=()=>{set[k]=+$(k).value;store.set('set',set);label()}}
+for(const k of['lead','size','hor','dim']){$(k).value=set[k];$(k).oninput=()=>{set[k]=+$(k).value;store.set('set',set);label()}}
+$('cnt').onclick=()=>{set.cnt=!set.cnt;store.set('set',set);label()};
 for(const k of['fx','fy'])$(k).onclick=()=>{set[k]=!set[k];store.set('set',set);label()};
 for(const[i,d]of[['mn',false],['md',true]])$(i).onclick=()=>{set.day=d;store.set('set',set);label()};
 $('types').onclick=e=>{const k=e.target.dataset.k;if(k){set.type=k;store.set('set',set);label()}};
@@ -314,11 +327,28 @@ function ramps(st,i){ // 入口・出口・ジャンクションの見分け。O
   return{entry,exit:!entry&&(b||r||a?b&&!a:m.type==='off ramp'&&!fastA)}}
 const others=it=>{const b=it?.bearings,k=it?.out;if(!b||k==null)return null; // 分岐で進まない側の道の向き（北から時計回りのラジアン）。来た道と真横より後ろは除く
   const q=b.filter((x,j)=>j!==k&&j!==it.in&&Math.abs((x-b[k]+540)%360-180)<90).slice(0,2).map(x=>+(x*Math.PI/180).toFixed(3));return q.length?q:null};
-function guide(st){const o=[]; // 合流は案内せず、分岐・入口・出口は行き先と車線も拾う
+const rad=x=>+(x*Math.PI/180).toFixed(3),
+  cross=it=>{const b=it?.bearings,k=it?.out,n=it?.in;if(!b||k==null||n==null||b.length<3)return null; // 一般道の交差点。i:入る向き o:出る向き r:進まない道[向き,進入できるか]
+    return{i:rad((b[n]+180)%360),o:rad(b[k]),r:b.map((x,j)=>[rad(x),it.entry?.[j]===false?0:1]).filter((_,j)=>j!==k&&j!==n).slice(0,5)}};
+function before(st,i,guided){ // 曲がり角の手前150mまでに通り過ぎる脇道。b:曲がり角までの距離
+  const o=[],loc=q=>[q.location[1],q.location[0]];let to=st[i].maneuver.location,d=0;to=[to[1],to[0]];
+  for(let k=i-1;k>=0;k--){const q=(st[k].intersections||[]).filter(x=>x.location);
+    for(let j=q.length-1;j>=0;j--){const a=loc(q[j]);d+=Math.hypot(...toM(a[0],a[1],to));to=a;
+      if(d>150||(j===0&&(k===0||guided.has(k))))return o;const c=cross(q[j]);if(c&&d>1)o.push({b:+d.toFixed(1),...c})}
+    if(!q.length)return o}return o}
+const sideOf=(a,i)=>{const d=wrap(a-i);return Math.abs(d)>.44&&Math.abs(d)<2.7?Math.sign(d):0}; // 進行方向から見て左-1・右1。ほぼ正面と後ろは0
+function nth(t,s){ // 曲がる側の何本目か。数え間違いのおそれがあれば0
+  if(!t.cr||!t.sd)return 0;const z=t.right?1:-1;if(sideOf(t.cr.o,t.cr.i)!==z||t.cr.r.some(a=>sideOf(a[0],t.cr.i)===z))return 0;
+  const l=t.sd.filter(q=>q.r.some(a=>sideOf(a[0],q.i)===z));
+  if(l.some(q=>q.r.filter(a=>sideOf(a[0],q.i)===z).length>1))return 0;
+  const g=[0,...l.map(q=>q.b)];if(g.some((x,k)=>k&&x-g[k-1]<20))return 0; // 近すぎる道（中央分離帯のある道など）
+  if(l.some(q=>Math.abs(t.s-q.b-s)<15))return 0; // 脇道の真横ではGPSの誤差で数が変わる
+  const n=l.filter(q=>t.s-q.b>s).length+1;return n>1&&n<5?n:0}
+function guide(st){const o=[],guided=new Set(); // 合流は案内せず、分岐・入口・出口は行き先と車線も拾う
   st.forEach((x,i)=>{const m=x.maneuver,md=m.modifier||'',kmh=kmhOf(st[i-1]),rp=ramps(st,i),hw=m.type==='off ramp'||(m.type==='fork'&&kmh>55),side=/left/.test(md)?-1:/right/.test(md)?1:0;
-    if(/^(depart|arrive|merge|new name|continue|notification|exit)/.test(m.type)||(!side&&!hw))return;
+    if(/^(depart|arrive|merge|new name|continue|notification|exit)/.test(m.type)||(!side&&!hw))return;const town=!hw&&!rp.entry;
     const d=(x.destinations||'').split(':').pop().split(/[,;]/).map(t=>t.trim()).filter(Boolean).slice(0,2).join('・'),l=x.intersections?.[0]?.lanes;
-    o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:!!rp.exit,entry:!!rp.entry,br:hw||rp.entry?others(x.intersections?.[0]):null,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null})});return o}
+    o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:!!rp.exit,entry:!!rp.entry,br:town?null:others(x.intersections?.[0]),cr:town?cross(x.intersections?.[0]):null,sd:town?before(st,i,guided):null,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null});guided.add(i)});return o}
 async function names(mm){ // 曲がり角の交差点名。取れなくても案内は続ける
   const l=mm.filter(m=>!m.hw).slice(0,80);if(!l.length)return;
   const q='[out:json][timeout:12];('+l.map(m=>`nwr(around:60,${m.p[0].toFixed(5)},${m.p[1].toFixed(5)})[name][~"^(highway|junction)$"~"^(traffic_signals|yes)$"];`).join('')+');out center tags;';
@@ -403,9 +433,29 @@ function frame(now){
     for(let i=Math.floor(s/4)*4+(wide>4?160:96);i>=s;i-=4)if(i+4<=route.len)strip(i,i+4.05,-wide,wide,day?'#46545b':'#20282c')}
   for(const a of arms){const col=proj&&!day?'rgba(130,160,170,.5)':day?'#9fb2ba':'rgba(170,190,198,.6)',lw=day?3:2; // 分岐で二手に分かれる道の縁を描く。ガラスに映すときは道の面を描かないので、縁だけで示す
     for(const x of[-wide,wide]){line(rim(a,x),col,lw);const l=[];for(let i=Math.max(s,a.t.s-60);i<=Math.min(route.len,a.t.s+180);i+=4)l.push(ground(i,x));line(l,col,lw)}}
+  const town=route.turns.filter(t=>t.cr&&(t===next?gap<150:t.s<=s&&s-t.s<20)),near=(p,a,b,w)=>{for(let i=Math.max(0,a);i<=Math.min(route.len,b);i+=3){const q=at(route,i);if(Math.hypot(p[0]-q[0],p[1]-q[1])<w)return true}return false};
+  const dimC=k=>`rgba(${day?'190,205,212':'165,188,198'},${(set.dim/100*k).toFixed(2)})`,stubs=[]; // 一般道の交差点で進まない道。25mだけ描く
+  for(const t of town)for(const q of[{b:0,...t.cr},...t.sd||[]]){if(q.b&&(t!==next||t.s-q.b<s-10))continue;const ss=t.s-q.b,o=q.b?at(route,ss):t.p;
+    for(const[h,ok]of q.r)stubs.push({ss,ok,o,h,w:q.b?2.4:wide,main:!q.b})}
+  const sp=(a,d,x)=>[a.o[0]+Math.sin(a.h)*d+Math.cos(a.h)*x,a.o[1]+Math.cos(a.h)*d-Math.sin(a.h)*x],
+    inStub=p=>stubs.some(a=>{const x=p[0]-a.o[0],y=p[1]-a.o[1],d=x*Math.sin(a.h)+y*Math.cos(a.h);return d>0&&d<25&&Math.abs(x*Math.cos(a.h)-y*Math.sin(a.h))<a.w-.05});
+  if(set.dim)for(const a of stubs){const len=a.main?25:14,o=a.ok?1:.45;
+    if(!proj||day)for(let d=len-3;d>=0;d-=3){if(near(sp(a,d+1.5,0),a.ss-40,a.ss+40,wide*.8))continue;const q=[sp(a,d,-a.w),sp(a,d+3.1,-a.w),sp(a,d+3.1,a.w),sp(a,d,a.w)].map(u=>view(...u));if(q.every(u=>u[1]>2.5))poly(q.map(u=>scr(u[0],u[1],0)),day?'#333e43':'#171d20')}
+    for(const x of[-a.w,a.w]){const l=[];for(let d=0;d<=len;d+=1){const u=sp(a,d,x),e=stubs.some(b=>b!==a&&b.ss===a.ss&&(()=>{const X=u[0]-b.o[0],Y=u[1]-b.o[1],D=X*Math.sin(b.h)+Y*Math.cos(b.h);return D>0&&D<25&&Math.abs(X*Math.cos(b.h)-Y*Math.sin(b.h))<b.w-.05})());l.push(e||near(u,a.ss-40,a.ss+40,wide-.05)?null:view(...u))}line(l,dimC(o),(day?3:2)*(a.ok?1:.7))}}
+  for(const t of town){const on='#f2fbff',end=Math.min(route.len,t.s+45); // 曲がる道の縁と、曲がった先の矢印
+    for(const x of[-wide,wide]){const l=[];for(let i=Math.max(s,t.s-30);i<=end;i+=1){const p=at(route,i),h=dirAt(route,i,2),u=[p[0]+Math.cos(h)*x,p[1]-Math.sin(h)*x];l.push(inStub(u)?null:view(...u))}line(l,on,day?6:4)}
+    for(const d of[14,24,34]){const a=t.s+d;if(a<s+4||a+4>route.len)continue;const q=[[a,-1.7],[a+3,0],[a,1.7],[a+1.6,1.7],[a+4.6,0],[a+1.6,-1.7]].map(([i,x])=>ground(i,x));if(q.every(u=>u[1]>2.5))poly(q.map(u=>scr(u[0],u[1],0)),on)}}
   const dots=Math.floor(s/6)*6;for(let i=dots+84;i>s+3;i-=6)if(i+2.6<route.len){const o=rel*clamp((i-s)/lead,0,1);const q=day?.42:.28;strip(i,i+2.6,o-q,o+q,`rgba(143,208,232,${clamp(1.1-(i-s)/90,day?.5:.15,day?1:.9)})`)}
   const gt=hw?(next.side&&((gap<700&&Math.abs(aim-rel)>.35)||gap<170)?next:null):route.turns.find(t=>!t.hw&&sg>t.s-32&&sg<t.s+9);
   (gl?real:ghost)(sg,clock,{side:gt?(gt.right?1:-1):0,brake:brake||v<.5||(next&&!hw&&gap<45&&gap>8)},dt);
+  const plan=(t,gap,x0,y0,y1)=>{const h=Math.min(y1-y0,H*.56);if(h<50)return; // 交差点と手前の脇道を上から見た図。進む向きが上、丸が自分
+    const R=h*.28,cx=x0+R*1.25,cy=y1-h+R*1.15,k=(y1-cy-h*.06)/120,w=Math.max(4,h*.05),on='#f2fbff',
+      ray=(y,a,len,col,lw)=>{c.strokeStyle=col;c.lineWidth=lw;c.beginPath();c.moveTo(cx,y);c.lineTo(cx+Math.sin(a)*len,y-Math.cos(a)*len);c.stroke()},a=t.cr.o-t.cr.i;
+    c.lineCap='butt';c.lineJoin='round';
+    if(set.dim){for(const q of t.sd||[])if(q.b<115)for(const[g,ok]of q.r)ray(cy+Math.max(q.b*k,w*1.6),g-q.i,R*.75,dimC(ok?1:.45),w*.7);for(const[g,ok]of t.cr.r)ray(cy,g-t.cr.i,R,dimC(ok?1:.45),w)}
+    c.strokeStyle=on;c.lineWidth=w*1.5;c.beginPath();c.moveTo(cx,cy+120*k);c.lineTo(cx,cy);c.lineTo(cx+Math.sin(a)*R*.8,cy-Math.cos(a)*R*.8);c.stroke();
+    c.save();c.translate(cx+Math.sin(a)*R*.75,cy-Math.cos(a)*R*.75);c.rotate(a);poly([[-w*2,0],[0,-w*2.8],[w*2,0]],on);c.restore();
+    c.beginPath();c.arc(cx,cy+clamp(gap,0,118)*k,w*1.35,0,7);c.fillStyle='#8fd0e8';c.fill();c.strokeStyle='#000';c.lineWidth=2;c.stroke()};
   const m=W*.04+4,room=big?W*COL-m:W-m*2,
     wrapT=(t,x,y,z,w)=>{const h=t.indexOf('・')+1||Math.ceil(t.length/2),l=big&&t.length*z>w?[t.slice(0,h),t.slice(h)]:[t],q=Math.min(z,w/Math.max(...l.map(k=>k.length)));l.forEach((k,i)=>text(k,x,y+q*(i*1.1+1),q));return q*(l.length*1.1-.1)}; // room: 文字に使える幅。入らない名前は2行にする
   if(route.len-s<25)text('まもなく目的地',m,m+px,px);
@@ -415,10 +465,15 @@ function frame(now){
     if(next.to){ly+=wrapT(next.to,tx,ly-u*.56,u*.56,room-u*1.4)-u*.26}else ly-=u*.4;
     if(next.lanes&&gap<1200){next.lanes.forEach((k,i)=>{const X=tx+i*u*.5;c.fillStyle=k?on:'#2c363b';c.fillRect(X,ly,u*.42,u*.62);if(k)poly([[X+u*.21,ly+u*.12],[X+u*.35,ly+u*.34],[X+u*.07,ly+u*.34]],'#000')});ly+=u*.62}
     if(after)text(`続いて${Math.round((after.s-next.s)/50)*50}m後 ${after.hw?sideWord(after):after.right?'右':'左'}`,tx,ly+u*.62,u*.48,'left','#b9dcea')}
-  else if(next&&gap<400){const x=m+px*.5,y=m+px*.55,z=next.right?1:-1;c.strokeStyle='#f2fbff';c.lineWidth=px*.15;c.lineJoin='miter';c.beginPath();c.moveTo(x-z*px*.25,y+px*.5);c.lineTo(x-z*px*.25,y-px*.1);c.lineTo(x+z*px*.2,y-px*.1);c.stroke();
-    poly([[x+z*px*.15,y-px*.38],[x+z*px*.5,y-px*.1],[x+z*px*.15,y+px*.18]],'#f2fbff');
-    text((gap<15?'ここを':Math.round(gap/10)*10+'m先 ')+((next.right?'右':'左')+(next.soft?'方向':'')),m+px*1.3,m+px*.95,px);
-    if(next.at)wrapT(next.at,m,m+px*1.2,px*.9,room)}
+  else if(next&&gap<400){const x=m+px*.5,y=m+px*.55,z=next.right?1:-1;
+    if(next.cr){const L=px*.52,arm=(h,len,col,w)=>{const a=h-next.cr.i;c.strokeStyle=col;c.lineWidth=w;c.lineCap='butt';c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.sin(a)*len,y-Math.cos(a)*len);c.stroke()}; // 交差点を上から見た図。進む向きが上
+      if(set.dim)for(const[h,ok]of next.cr.r)arm(h,L,dimC(ok?1:.45),px*.1);
+      const a=next.cr.o-next.cr.i;c.strokeStyle='#f2fbff';c.lineWidth=px*.16;c.lineJoin='round';c.beginPath();c.moveTo(x,y+L);c.lineTo(x,y);c.lineTo(x+Math.sin(a)*L*.55,y-Math.cos(a)*L*.55);c.stroke();
+      c.save();c.translate(x+Math.sin(a)*L*.5,y-Math.cos(a)*L*.5);c.rotate(a);poly([[-px*.24,0],[0,-px*.34],[px*.24,0]],'#f2fbff');c.restore()}
+    else{c.strokeStyle='#f2fbff';c.lineWidth=px*.15;c.lineJoin='miter';c.beginPath();c.moveTo(x-z*px*.25,y+px*.5);c.lineTo(x-z*px*.25,y-px*.1);c.lineTo(x+z*px*.2,y-px*.1);c.stroke();
+    poly([[x+z*px*.15,y-px*.38],[x+z*px*.5,y-px*.1],[x+z*px*.15,y+px*.18]],'#f2fbff');}
+    const n=set.cnt&&gap<150?nth(next,s):0;text((gap<15?'ここを':Math.round(gap/10)*10+'m先 ')+(n?n+'本目を':'')+((next.right?'右':'左')+(next.soft?'方向':'')),m+px*1.3,m+px*.95,px);
+    const nh=next.at?wrapT(next.at,m,m+px*1.2,px*.9,room):0;if(next.cr&&gap<150)plan(next,gap,m,m+px*1.6+nh,H-m*.6)}
   else text('道なり',m,m+px,px);
   if(mode==='gps'&&fix&&(now-fix.t)/1000>5)text(v>14&&now-fix.t<120000?'GPS途切れ 位置は推定':'GPS途切れ',W-m,H-m,px*.55,'right','#ffc23d');
   requestAnimationFrame(frame);
