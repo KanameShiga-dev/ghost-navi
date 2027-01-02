@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert(i >= 0 && j > i, a); return html.slice(i, j); };
 const code = cut('const kmhOf=', 'async function names(') + cut('const sideWord=', "\n$('play')");
-const lib = new Function('said', 'set', 'spoken', `const speak=t=>spoken.push(t);${code};return{guide,announce}`);
+const util = cut('const toM=', 'const fromGeo=');
+const lib = new Function('said', 'set', 'spoken', `const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));${util}const speak=t=>spoken.push(t);${code};return{guide,announce,nth}`);
 
 // OSRMのstepsを組み立てる。cls: その区間の道の種別（motorway/toll）
 const P = [135.9, 35.0];
@@ -99,5 +100,27 @@ const only = (man, type) => man.filter(t => t.exit || t.entry || t.hw)[0];
   assert.deepEqual(man[0].br, [+(15 * Math.PI / 180).toFixed(3)]);
   const { man: m2 } = run([step('depart', '', 1, 30), step('turn', 'right', 1, 30, [], { intersections: [{ bearings: [180, 90, 0], in: 0, out: 1 }] }), step('arrive', '', 0, 0)]);
   assert.equal(m2[0].br, null); // ふつうの曲がり角には描かない
+}
+// 8. 一般道の曲がり角。進まない道と、手前150mの脇道を拾い、何本目かを数える
+{
+  const d = x => +(x * Math.PI / 180).toFixed(3), at = m => [135.9, 35 + m / 110950];   // 北へ m メートル
+  const it = (m, bearings, i, o, entry) => ({ location: at(m), bearings, in: i, out: o, entry: entry || bearings.map((_, j) => j !== i) });
+  const mk = (ps, corner) => guideOf([
+    { ...step('depart', '', .3, 30), maneuver: { type: 'depart', location: at(0) }, intersections: [{ location: at(0), bearings: [0], out: 0, entry: [true] }, ...ps] },
+    { ...step('turn', 'left', .3, 30), maneuver: { type: 'turn', modifier: 'left', location: at(300) }, intersections: [corner] },
+    step('arrive', '', 0, 0)])[0];
+  const { guide: guideOf, nth } = lib({}, {}, []);
+  const corner = it(300, [0, 90, 180, 270], 2, 3, [true, false, false, true]), west = m => it(m, [0, 180, 270], 1, 0);
+  const t = { ...mk([west(100), west(200), it(250, [0, 90, 180], 2, 0)], corner), s: 300 };
+  assert.deepEqual(t.cr, { i: 0, o: d(270), r: [[0, 1], [d(90), 0]] });     // 直進は灰色、右は進入できない
+  assert.deepEqual(t.sd.map(q => Math.round(q.b)), [50, 100]);                // 200m手前の道は入れない
+  assert.equal(t.br, null);
+  assert.equal(nth(t, 160), 2);                                               // 右の脇道は数えない
+  assert.equal(nth(t, 195), 0);                                               // 脇道の真横では出さない
+  assert.equal(nth(t, 230), 0);                                               // 次の道なら「1本目」とは出さない
+  assert.equal(nth({ ...mk([west(200), west(212)], corner), s: 300 }, 160), 0); // 道どうしが近い
+  const five = it(300, [0, 180, 225, 270], 1, 3);
+  assert.equal(nth({ ...mk([west(200)], five), s: 300 }, 160), 0);            // 同じ側に2本ある五差路
+  assert.equal(mk([], { location: at(300), bearings: [180, 270], in: 0, out: 1 }).cr, null); // ただの曲がり道
 }
 console.log('OK');
