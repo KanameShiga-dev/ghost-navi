@@ -312,11 +312,13 @@ function ramps(st,i){ // 入口・出口・ジャンクションの見分け。O
     b=mwOf(st[i-1],1),r=mwOf(st[i]),a=again?mwOf(st[k-1],1):mwOf(nx),slowB=kmhOf(st[i-1])<=55,fastA=kmhOf(nx)>55;
   const entry=b||r||a?!b&&(r||a):m.type==='off ramp'?slowB:fastA; // 道路の種別がなければ速さで推定
   return{entry,exit:!entry&&(b||r||a?b&&!a:m.type==='off ramp'&&!fastA)}}
+const others=it=>{const b=it?.bearings,k=it?.out;if(!b||k==null)return null; // 分岐で進まない側の道の向き（北から時計回りのラジアン）。来た道と真横より後ろは除く
+  const q=b.filter((x,j)=>j!==k&&j!==it.in&&Math.abs((x-b[k]+540)%360-180)<90).slice(0,2).map(x=>+(x*Math.PI/180).toFixed(3));return q.length?q:null};
 function guide(st){const o=[]; // 合流は案内せず、分岐・入口・出口は行き先と車線も拾う
   st.forEach((x,i)=>{const m=x.maneuver,md=m.modifier||'',kmh=kmhOf(st[i-1]),rp=ramps(st,i),hw=m.type==='off ramp'||(m.type==='fork'&&kmh>55),side=/left/.test(md)?-1:/right/.test(md)?1:0;
     if(/^(depart|arrive|merge|new name|continue|notification|exit)/.test(m.type)||(!side&&!hw))return;
     const d=(x.destinations||'').split(':').pop().split(/[,;]/).map(t=>t.trim()).filter(Boolean).slice(0,2).join('・'),l=x.intersections?.[0]?.lanes;
-    o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:!!rp.exit,entry:!!rp.entry,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null})});return o}
+    o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:!!rp.exit,entry:!!rp.entry,br:hw||rp.entry?others(x.intersections?.[0]):null,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null})});return o}
 async function names(mm){ // 曲がり角の交差点名。取れなくても案内は続ける
   const l=mm.filter(m=>!m.hw).slice(0,80);if(!l.length)return;
   const q='[out:json][timeout:12];('+l.map(m=>`nwr(around:60,${m.p[0].toFixed(5)},${m.p[1].toFixed(5)})[name][~"^(highway|junction)$"~"^(traffic_signals|yes)$"];`).join('')+');out center tags;';
@@ -390,9 +392,17 @@ function frame(now){
     const q=ground(sg,rel),a=dirAt(route,sg,4)-yaw,k=carK(),C=CARS[set.type],z=F/Math.max(3,q[1]-C.y[1]*k*Math.abs(Math.cos(a))),x=F*q[0]/Math.max(3,q[1]),hf=k*((C.hw+.15)*Math.abs(Math.cos(a))+(C.y[1]+.1)*Math.abs(Math.sin(a)))*z,l=W*COL+12+hf-x,r=W-8-hf-x;
     CX=Math.max(l,Math.min(r,W*(1+COL)/2))}
   const wide=route.turns.some(t=>t.hw)?5.4:3.4;
-  const day=set.day;if(!proj||day){for(const t of route.turns)if(t.hw&&t.s-s<130&&t.s-s>-90){const o=at(route,t.s-30),h=dirAt(route,Math.max(0,t.s-70),20),e=(d,x)=>view(o[0]+Math.sin(h)*d+Math.cos(h)*x,o[1]+Math.cos(h)*d-Math.sin(h)*x);
-      for(let d=180;d>=0;d-=6){const q=[e(d,-wide),e(d+6.1,-wide),e(d+6.1,wide),e(d,wide)];if(q.every(u=>u[1]>2.5))poly(q.map(u=>scr(u[0],u[1],0)),day?'#333e43':'#15191b')}}
+  const day=set.day,arms=[]; // 分岐・入口で進まない側の道。向きが分からなければ分岐の手前の向きにまっすぐ延ばす
+  for(const t of route.turns)if((t.hw||t.entry)&&t.s-s<200&&t.s-s>-80){const b=t.br?.length,s0=b?t.s:t.s-30,o=at(route,s0);
+    for(const h of b?t.br:[dirAt(route,Math.max(0,t.s-70),20)]){const w=(d,x)=>[o[0]+Math.sin(h)*d+Math.cos(h)*x,o[1]+Math.cos(h)*d-Math.sin(h)*x];
+      arms.push({t,e:(d,x)=>view(...w(d,x)),apart:d=>{const a=w(d,0),r=at(route,s0+d);return Math.hypot(a[0]-r[0],a[1]-r[1])>wide*2}})}} // apart: 進む道から離れた所
+  const line=(pts,col,lw)=>{let on=false;c.beginPath();for(const u of pts){if(!u||u[1]<2.5){on=false;continue}const q=scr(u[0],u[1],0);on?c.lineTo(...q):c.moveTo(...q);on=true}c.strokeStyle=col;c.lineWidth=lw;c.lineCap='round';c.stroke()},
+    rim=(a,x)=>{const l=[],out=a.t.side&&Math.sign(x)===-a.t.side;for(let d=0;d<=180;d+=4)l.push(out||a.apart(d)?a.e(d,x):null);return l}; // 進まない側の道の縁。外側は分かれ目から、内側は進む道から離れた所だけ
+  if(!proj||day){for(const a of arms)
+      for(let d=180;d>=0;d-=6){const e=a.e,q=[e(d,-wide),e(d+6.1,-wide),e(d+6.1,wide),e(d,wide)];if(q.every(u=>u[1]>2.5))poly(q.map(u=>scr(u[0],u[1],0)),day?'#333e43':'#15191b')}
     for(let i=Math.floor(s/4)*4+(wide>4?160:96);i>=s;i-=4)if(i+4<=route.len)strip(i,i+4.05,-wide,wide,day?'#46545b':'#20282c')}
+  for(const a of arms){const col=proj&&!day?'rgba(130,160,170,.5)':day?'#9fb2ba':'rgba(170,190,198,.6)',lw=day?3:2; // 分岐で二手に分かれる道の縁を描く。ガラスに映すときは道の面を描かないので、縁だけで示す
+    for(const x of[-wide,wide]){line(rim(a,x),col,lw);const l=[];for(let i=Math.max(s,a.t.s-60);i<=Math.min(route.len,a.t.s+180);i+=4)l.push(ground(i,x));line(l,col,lw)}}
   const dots=Math.floor(s/6)*6;for(let i=dots+84;i>s+3;i-=6)if(i+2.6<route.len){const o=rel*clamp((i-s)/lead,0,1);const q=day?.42:.28;strip(i,i+2.6,o-q,o+q,`rgba(143,208,232,${clamp(1.1-(i-s)/90,day?.5:.15,day?1:.9)})`)}
   const gt=hw?(next.side&&((gap<700&&Math.abs(aim-rel)>.35)||gap<170)?next:null):route.turns.find(t=>!t.hw&&sg>t.s-32&&sg<t.s+9);
   (gl?real:ghost)(sg,clock,{side:gt?(gt.right?1:-1):0,brake:brake||v<.5||(next&&!hw&&gap<45&&gap>8)},dt);

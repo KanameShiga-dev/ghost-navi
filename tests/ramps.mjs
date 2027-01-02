@@ -1,4 +1,4 @@
-// 入口・出口・ジャンクションの読み分けの試験。ブラウザなしで動く。リポジトリ直下で `node tests/ramps.mjs`
+// 入口・出口・ジャンクションの読み分けと、分岐で進まない側の道の向きの試験。ブラウザなしで動く。リポジトリ直下で `node tests/ramps.mjs`
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -88,5 +88,16 @@ const only = (man, type) => man.filter(t => t.exit || t.entry || t.hw)[0];
     step('merge', 'slight left', 10, 90, MW),
     step('arrive', '', 0, 0)]);
   assert.equal(man[0].entry, true);
+}
+// 7. 分岐で進まない側の道の向き（画面に描く）。来た道と真横より後ろの道は入れない
+{
+  const it = { classes: MW, bearings: [180, 345, 15, 90], in: 0, out: 1 };
+  const { man } = run([
+    step('depart', '', 5, 90, MW),
+    step('fork', 'slight left', 3, 90, MW, { intersections: [it] }),
+    step('arrive', '', 0, 0)]);
+  assert.deepEqual(man[0].br, [+(15 * Math.PI / 180).toFixed(3)]);
+  const { man: m2 } = run([step('depart', '', 1, 30), step('turn', 'right', 1, 30, [], { intersections: [{ bearings: [180, 90, 0], in: 0, out: 1 }] }), step('arrive', '', 0, 0)]);
+  assert.equal(m2[0].br, null); // ふつうの曲がり角には描かない
 }
 console.log('OK');
