@@ -6,7 +6,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert(i >= 0 && j > i, a); return html.slice(i, j); };
 const code = cut('const kmhOf=', 'async function names(') + cut('const sideWord=', "\n$('play')");
 const util = cut('const toM=', 'const fromGeo=');
-const lib = new Function('said', 'set', 'spoken', `const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));${util}const speak=t=>spoken.push(t);${code};return{guide,announce,nth}`);
+const lib = new Function('said', 'set', 'spoken', `const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));${util}const speak=t=>spoken.push(t);${code};return{guide,announce,nth,landmark,spot}`);
 
 // OSRMのstepsを組み立てる。cls: その区間の道の種別（motorway/toll）
 const P = [135.9, 35.0];
@@ -122,5 +122,24 @@ const only = (man, type) => man.filter(t => t.exit || t.entry || t.hw)[0];
   const five = it(300, [0, 180, 225, 270], 1, 3);
   assert.equal(nth({ ...mk([west(200)], five), s: 300 }, 160), 0);            // 同じ側に2本ある五差路
   assert.equal(mk([], { location: at(300), bearings: [180, 270], in: 0, out: 1 }).cr, null); // ただの曲がり道
+}
+// 9. 目印。進行方向から見た位置と、選び方
+{
+  const spoken = [], { landmark, spot, announce } = lib({}, { voice: true, lm: true }, spoken), H = Math.PI / 2;
+  const el = (e, n, tags) => ({ lat: 35 + n / 110950, lon: 135.9 + e / (111320 * Math.cos(35 * Math.PI / 180)), tags });
+  const m = { p: [35, 135.9], cr: { i: H, o: 0, r: [[Math.PI, 1]] } };             // 東へ進んで北（左）へ曲がる丁字路
+  const shop = el(-20, 20, { shop: 'convenience', name: '見本 大津店', brand: '見本' });
+  const bank = el(-12, -12, { amenity: 'bank', name: '銀行' });
+  const lm = landmark([bank, shop, el(5, 5, { shop: 'clothes', name: '服' }), el(60, 0, { amenity: 'fuel', name: '遠い' })], m);
+  assert.deepEqual(lm, { n: '見本', f: -20, r: -20 });                             // 少し遠くてもコンビニ。店名より系列名
+  const t = { ...m, lm, s: 300, right: false };
+  assert.equal(spot(t).w, '左手前');
+  assert.equal(spot({ ...t, lm: { n: 'x', f: 20, r: 1 } }).w, '正面');
+  assert.equal(spot({ ...t, cr: { ...m.cr, r: [[H, 1]] }, lm: { n: 'x', f: 20, r: 1 } }), null); // 直進の道がある
+  assert.equal(spot({ ...t, lm: { n: 'x', f: 1, r: 20 } }), null);
+  assert.equal(landmark([], m), null);
+  announce(t, 290); announce(t, 75);
+  assert(spoken[0].includes('目印は、左手前の見本です') && !spoken[1].includes('目印'), spoken);
+  const off = []; lib({}, { voice: true, lm: false }, off).announce(t, 290); assert(!off[0].includes('目印'));
 }
 console.log('OK');

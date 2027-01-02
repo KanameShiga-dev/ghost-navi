@@ -30,7 +30,7 @@ def fake(route):
     if "three.min" in u: return route.fulfill(body=THREE, content_type="text/javascript")
     if "nominatim" in u: return route.fulfill(json=[{"display_name": "目的地, 試験市", "lat": "35.06", "lon": "135.86"}], headers=CORS)
     if "gsi.go.jp" in u: return route.fulfill(json=[], headers=CORS)
-    if "overpass" in u: return route.fulfill(json={"elements": [{"type": "node", "lat": 35.0101, "lon": 135.87, "tags": {"name": "試験町", "highway": "traffic_signals"}}]}, headers=CORS)
+    if "overpass" in u: return route.fulfill(json={"elements": [{"type": "node", "lat": 35.0101, "lon": 135.87, "tags": {"name": "試験町", "highway": "traffic_signals"}}] + ([{"type": "way", "center": {"lat": 35.0098, "lon": 135.8698}, "tags": {"name": "見本店", "shop": "convenience"}}] if "convenience" in (route.request.post_data or "") else [])}, headers=CORS)
     if "osrm" in u: return route.fulfill(json={"code": "Ok", "routes": [{"distance": 6900, "duration": 270, "geometry": {"coordinates": CO}, "legs": [{"steps": STEPS}]}]}, headers=CORS)
     if "127.0.0.1" in u: return route.continue_()
     route.abort()
@@ -63,6 +63,12 @@ with sync_playwright() as p:
     for k in ["kei", "suv", "van", "mini", "sedan"]:
         g.click(f"#types [data-k={k}]"); g.wait_for_timeout(300)
         assert g.get_attribute(f"#types [data-k={k}]", "aria-pressed") == "true"
+    lm = "JSON.parse(localStorage.getItem('ghost-man'))[0].lm"
+    assert g.evaluate(lm)["n"] == "見本店", g.evaluate(lm)
+    g.click("#lm"); assert g.inner_text("#lm") == "目印：オフ"   # オフのまま検索すると調べず、オンにした時に取る
+    g.fill("#q", "目的地"); g.click("#sf button"); g.click("#hits button"); g.wait_for_function("JSON.parse(localStorage.getItem('ghost-man'))[0].at === '試験町'")
+    assert g.evaluate(lm) is None
+    g.click("#lm"); g.wait_for_function(lm + "?.n === '見本店'")
     g.click("#cnt"); assert g.get_attribute("#cnt", "aria-pressed") == "true"
     g.click("#dc"); g.wait_for_timeout(600); g.click("#pv"); g.click("#nx"); g.wait_for_timeout(1000)
     g.click("#go"); g.wait_for_timeout(300)
