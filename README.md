@@ -24,4 +24,5 @@ iPhoneのSafariはページからの全画面表示に対応していません�
 pip install playwright && playwright install chromium
 npm install --no-save three@0.147.0
 python3 tests/smoke.py
+node tests/ramps.mjs
 ```

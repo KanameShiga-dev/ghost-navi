@@ -254,7 +254,7 @@ $('vo').onclick=()=>{set.voice=!set.voice;store.set('set',set);label();if(set.vo
 const sideWord=t=>t.side===0?'中央':t.right?'右側':'左側';
 function announce(t,gap){if(!set.voice)return;const k=(t.hw?[2000,1000,500,200]:[300,80]).filter(x=>gap<=x).pop();if(!k||gap<k*.6||gap<25)return;const id=t.s+'-'+k;if(said[id])return;said[id]=1;
   const d=k===200||k===80?'まもなく':k>=1000?`${k/1000}キロ先`:`${k}メートル先`;
-  speak(t.hw?`${d}、${t.exit?'出口':'分岐'}です。${sideWord(t)}へ。${t.to?t.to+'。':''}`:`${d}、${t.at?t.at+'を':''}${t.right?'右':'左'}${t.soft?'方向':''}です。`)}
+  speak(t.hw?`${d}、${t.exit?'出口':t.entry?'入口':'分岐'}です。${sideWord(t)}へ。${t.to?t.to+'。':''}`:`${d}、${t.at?t.at+'を':''}${t.right?'右':'左'}${t.soft?'方向':''}${t.entry?'、入口':''}です。${t.entry&&t.to?t.to+'。':''}`)}
 $('play').onclick=()=>{run=!run;label()};
 
 /* ---- 表示画面 ---- */
@@ -304,11 +304,19 @@ $('go').onclick=()=>{
 
 /* ---- 目的地と経路 ---- */
 const getJ=async(u,o)=>{const a=new AbortController(),t=setTimeout(()=>a.abort(),15000);try{const r=await fetch(u,{...o,signal:a.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
-function guide(st){const o=[]; // 合流は案内せず、分岐・出口は行き先と車線も拾う
-  st.forEach((x,i)=>{const m=x.maneuver,md=m.modifier||'',prev=st[i-1],kmh=prev&&prev.duration?prev.distance/prev.duration*3.6:0,ramp=m.type==='off ramp',hw=ramp||(m.type==='fork'&&kmh>55),side=/left/.test(md)?-1:/right/.test(md)?1:0;
+const kmhOf=x=>x&&x.duration?x.distance/x.duration*3.6:0,
+  mwOf=(x,last)=>{const q=x?.intersections;return!!q?.length&&(q[last?q.length-1:0].classes||[]).some(c=>c==='motorway'||c==='toll')};
+function ramps(st,i){ // 入口・出口・ジャンクションの見分け。OSRMは国道バイパス(trunk)も高速と同じ扱いにし、そこからの入口も off ramp にするため、前後の道で決める
+  const m=st[i].maneuver;if(!/^(off|on) ramp$/.test(m.type))return{};
+  let k=i+1;while(st[k]&&st[k].maneuver.type==='fork')k++;const nx=st[k],again=nx&&/ramp$/.test(nx.maneuver.type),
+    b=mwOf(st[i-1],1),r=mwOf(st[i]),a=again?mwOf(st[k-1],1):mwOf(nx),slowB=kmhOf(st[i-1])<=55,fastA=kmhOf(nx)>55;
+  const entry=b||r||a?!b&&(r||a):m.type==='off ramp'?slowB:fastA; // 道路の種別がなければ速さで推定
+  return{entry,exit:!entry&&(b||r||a?b&&!a:m.type==='off ramp'&&!fastA)}}
+function guide(st){const o=[]; // 合流は案内せず、分岐・入口・出口は行き先と車線も拾う
+  st.forEach((x,i)=>{const m=x.maneuver,md=m.modifier||'',kmh=kmhOf(st[i-1]),rp=ramps(st,i),hw=m.type==='off ramp'||(m.type==='fork'&&kmh>55),side=/left/.test(md)?-1:/right/.test(md)?1:0;
     if(/^(depart|arrive|merge|new name|continue|notification|exit)/.test(m.type)||(!side&&!hw))return;
     const d=(x.destinations||'').split(':').pop().split(/[,;]/).map(t=>t.trim()).filter(Boolean).slice(0,2).join('・'),l=x.intersections?.[0]?.lanes;
-    o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:ramp,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null})});return o}
+    o.push({p:[m.location[1],m.location[0]],right:side>0,soft:/slight/.test(md),hw,side,exit:!!rp.exit,entry:!!rp.entry,to:(d?d+'方面':hw?x.name||'':'').slice(0,20),lanes:l&&l.length>1&&l.length<7&&l.some(q=>q.valid)&&l.some(q=>!q.valid)?l.map(q=>q.valid?1:0):null})});return o}
 async function names(mm){ // 曲がり角の交差点名。取れなくても案内は続ける
   const l=mm.filter(m=>!m.hw).slice(0,80);if(!l.length)return;
   const q='[out:json][timeout:12];('+l.map(m=>`nwr(around:60,${m.p[0].toFixed(5)},${m.p[1].toFixed(5)})[name][~"^(highway|junction)$"~"^(traffic_signals|yes)$"];`).join('')+');out center tags;';
